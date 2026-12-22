@@ -1,0 +1,11 @@
+fastapi
+uvicorn[standard]
+sqlalchemy>=2.0
+psycopg[binary]
+alembic
+argon2-cffi>=23.1
+pandas
+statsmodels
+celery[redis]
+pytest
+httpx
