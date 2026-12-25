@@ -3,7 +3,7 @@ import {useEffect,useState} from 'react';
 
 type Api = (path:string, data?:Record<string,any>, method?:string)=>Promise<any>;
 export default function ForecastJob({api}:{api:Api}){
- const [job,setJob]=useState<{job_id:string,status:string,result?:number[],error?:string}|null>(null);
+ const [job,setJob]=useState<{job_id:string,status:string,result?:unknown[],error?:string}|null>(null);
  const [error,setError]=useState('');
  const id=job?.job_id;
  const state=job?.status;

@@ -9,3 +9,4 @@ statsmodels
 celery[redis]
 pytest
 httpx
+python-dotenv

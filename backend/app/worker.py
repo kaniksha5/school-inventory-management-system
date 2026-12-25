@@ -3,7 +3,7 @@ from celery import Celery
 from sqlalchemy import select
 from .db import Session
 from .models import Item
-from .forecasting import forecast_item
+from .services.forecasting import forecast_item
 
 redis_url = os.environ.get("REDIS_URL","redis://localhost:6379/0")
 celery = Celery("inventory", broker=redis_url, backend=redis_url)
@@ -24,6 +24,6 @@ def worker_ping():
 
 @celery.task(name="inventory.forecast")
 def run_forecasts():
-    with Session.begin() as db:
-        return [forecast_item(db,i)["item_id"] for i in db.scalars(select(Item))]
+    with Session() as db:
+        return [forecast_item(db, i) for i in db.scalars(select(Item))]
 

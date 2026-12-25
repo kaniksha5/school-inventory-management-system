@@ -58,9 +58,10 @@ Start the worker and scheduler in separate terminals with the same environment v
 From the frontend directory run
 
 ```powershell
-$env:VITE_API_URL = "http://localhost:8000/api"
 npm.cmd run dev
 ```
+
+Vite proxies the central frontend API path `/api` to `http://127.0.0.1:8000`.
 
 ## Verification
 

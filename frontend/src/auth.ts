@@ -2,49 +2,31 @@ export type AuthUser = {
  id:number;
  username:string;
  email:string;
- role:'Administrator'|'HOD'|'Teacher'|'Staff';
+ role:'Administrator'|'HOD'|'Teacher';
+ school_id:number;
  department_id:number|null;
  is_active:boolean;
 };
 
-export class ApiError extends Error {
- constructor(message:string,readonly status:number){
-  super(message);
-  this.name='ApiError';
- }
+export type RegistrationRole='TEACHER'|'HOD'|'ADMIN';
+
+export type RegistrationInput={
+ username:string;
+ email:string;
+ password:string;
+ school_id:number;
+ department_id:number|null;
+ role:RegistrationRole;
+};
+
+const workspacePaths:Record<AuthUser['role'],string>={
+ Administrator:'/workspace/administrator',
+ HOD:'/workspace/hod',
+ Teacher:'/workspace/teacher',
+};
+
+export function workspacePathForRole(role:AuthUser['role']):string{
+ return workspacePaths[role];
 }
 
-const base=import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
-
-function csrfToken():string{
- const cookie=document.cookie.split('; ').find(value=>value.startsWith('school_inventory_csrf='));
- return cookie?decodeURIComponent(cookie.slice('school_inventory_csrf='.length)):'';
-}
-
-export async function api(path:string,data?:Record<string,any>,method?:string):Promise<any>{
- const requestMethod=method||(data?'POST':'GET');
- const headers:Record<string,string>={'Content-Type':'application/json'};
- if(['POST','PUT','PATCH','DELETE'].includes(requestMethod)){
-  const csrf=csrfToken();
-  if(csrf) headers['X-CSRF-Token']=csrf;
- }
- const response=await fetch(base+path,{
-  method:requestMethod,
-  headers,
-  credentials:'include',
-  body:data?JSON.stringify(data):undefined,
- });
- let result:any={};
- try{
-  result=await response.json();
- }catch{
-  if(!response.ok) throw new ApiError('The server could not complete the request.',response.status);
- }
- if(!response.ok){
-  if(response.status===401&&!path.startsWith('/auth/')){
-   window.dispatchEvent(new Event('auth:expired'));
-  }
-  throw new ApiError(typeof result.detail==='string'?result.detail:'Please check the entered values',response.status);
- }
- return result;
-}
+export {api,ApiError} from "./api";

@@ -40,13 +40,14 @@ def add_demo_schools(db, cats, suppliers, schools):
                     db.add(Ledger(item_id=item.id,kind="OUT",quantity=qty,actor="Demo seed",timestamp=ts))
                 initial = total+25+ci*8
                 db.add(Ledger(item_id=item.id,kind="IN",quantity=initial,actor="Demo seed",timestamp=first.to_pydatetime().replace(tzinfo=timezone.utc)-timedelta(days=1)))
-                db.add(Balance(item_id=item.id,on_hand=initial,used=total,reserved=0))
+                item.on_hand = initial - total
+                item.reserved = 0
                 if ci==0:
                     db.add(Request(teacher="Demo Teacher",department_id=dep.id,item_id=item.id,quantity=3,reason="Class materials"))
                 if ci==2:
                     db.add(Request(teacher="Demo Teacher",department_id=dep.id,item_id=item.id,quantity=4,reason="Sports lesson",status="Approved",comment="Approved for class"))
                     db.flush()
-                    db.get(Balance,item.id).reserved += 4
+                    item.reserved += 4
                 if ci==1:
                     order=Order(supplier_id=suppliers[ci%2].id,expected=date.today()+timedelta(days=10),status="Partial")
                     db.add(order)
@@ -57,8 +58,7 @@ def add_demo_schools(db, cats, suppliers, schools):
                     db.add(Receipt(line_id=line.id,quantity=10))
                     db.add(Ledger(item_id=item.id,kind="IN",quantity=10,actor="Demo seed",reference=f"order:{order.id}"))
                     db.flush()
-                    b=db.get(Balance,item.id)
-                    b.on_hand += 10
+                    item.on_hand += 10
 
 def expand_demo():
     """Add missing named demo schools without changing existing records."""

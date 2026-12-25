@@ -1,15 +1,54 @@
-import {useState,type FormEvent} from 'react';
+import {useEffect,useState,type FormEvent} from 'react';
+import {api} from './api';
+import type {RegistrationInput,RegistrationRole} from './auth';
+import {clearEmailValidationMessage,setEmailValidationMessage} from './validation';
 
 type Props = {
  onLogin:(identity:string,password:string,rememberMe:boolean)=>Promise<void>;
- onRegister:(username:string,email:string,password:string)=>Promise<void>;
+ onRegister:(input:RegistrationInput)=>Promise<void>;
 };
+
+type SchoolOption={id:number;name:string};
+type DepartmentOption={id:number;name:string};
+
+function registrationRole(value:string):RegistrationRole|''{
+ return value==='TEACHER'||value==='HOD'||value==='ADMIN'?value:'';
+}
 
 export default function Login({onLogin,onRegister}:Props){
  const [showPassword,setShowPassword]=useState(false);
  const [message,setMessage]=useState('');
  const [registering,setRegistering]=useState(false);
  const [busy,setBusy]=useState(false);
+ const [schools,setSchools]=useState<SchoolOption[]>([]);
+ const [departments,setDepartments]=useState<DepartmentOption[]>([]);
+ const [selectedSchool,setSelectedSchool]=useState('');
+ const [selectedDepartment,setSelectedDepartment]=useState('');
+ const [selectedRole,setSelectedRole]=useState<RegistrationRole|''>('');
+
+ useEffect(()=>{
+  if(!registering)return;
+  let active=true;
+  api('/auth/schools').then((items:SchoolOption[])=>{
+   if(active)setSchools(items);
+  }).catch(error=>{
+   if(active)setMessage(error instanceof Error?error.message:'Unable to load schools.');
+  });
+  return ()=>{active=false};
+ },[registering]);
+
+ useEffect(()=>{
+  setSelectedDepartment('');
+  setDepartments([]);
+  if(!registering||!selectedSchool)return;
+  let active=true;
+  api(`/auth/schools/${selectedSchool}/departments`).then((items:DepartmentOption[])=>{
+   if(active)setDepartments(items);
+  }).catch(error=>{
+   if(active)setMessage(error instanceof Error?error.message:'Unable to load departments.');
+  });
+  return ()=>{active=false};
+ },[registering,selectedSchool]);
 
  async function submit(event:FormEvent<HTMLFormElement>){
   event.preventDefault();
@@ -19,8 +58,33 @@ export default function Login({onLogin,onRegister}:Props){
   const form=new FormData(event.currentTarget);
   try{
    if(registering){
-    await onRegister(String(form.get('username')||''),String(form.get('email')||''),String(form.get('password')||''));
-    setMessage('Account created. An administrator must assign your department and activate access before you can sign in.');
+    const schoolId=Number(form.get('school_id'));
+    const role=form.get('role');
+    const departmentValue=String(form.get('department_id')||'');
+    const departmentId=departmentValue?Number(departmentValue):null;
+    if(!Number.isInteger(schoolId)||schoolId<1){
+     setMessage('Select a school to register.');
+     return;
+    }
+    if(role!=='TEACHER'&&role!=='HOD'&&role!=='ADMIN'){
+     setMessage('Select a role to register.');
+     return;
+    }
+    if(role!=='ADMIN'&&(!departmentId||!Number.isInteger(departmentId))){
+     setMessage('Select a department for this role.');
+     return;
+    }
+    await onRegister(
+     {
+      username:String(form.get('username')||''),
+      email:String(form.get('email')||''),
+      password:String(form.get('password')||''),
+      school_id:schoolId,
+      department_id:departmentId,
+      role,
+     },
+    );
+    setMessage('Account created. You can now sign in.');
     setRegistering(false);
    }else{
     await onLogin(String(form.get('identity')||''),String(form.get('password')||''),form.get('remember')==='on');
@@ -107,17 +171,34 @@ export default function Login({onLogin,onRegister}:Props){
     </div>
     <p className="login-eyebrow">YOUR SCHOOL WORKSPACE</p>
     <h2>{registering?'Create your account':'Welcome back'}</h2>
-    <p className="login-intro">{registering?'Create an account to request access to your school workspace.':'Sign in to continue to your school operations workspace.'}</p>
+    <p className="login-intro">{registering?'Choose your school, department, and account role.':'Sign in to continue to your school operations workspace.'}</p>
 
     <form className="login-form" onSubmit={submit}>
      {registering?<>
-      <label htmlFor="register-username">Username</label>
-      <input id="register-username" className="field" name="username" type="text" autoComplete="username" minLength={3} maxLength={64} required/>
+      <label htmlFor="register-username">Full name</label>
+      <input id="register-username" className="field" name="username" type="text" autoComplete="name" maxLength={150} required/>
       <label htmlFor="register-email">Email</label>
-      <input id="register-email" className="field" name="email" type="email" autoComplete="email" maxLength={254} placeholder="you@school.edu" required/>
+      <input id="register-email" className="field" name="email" type="email" autoComplete="email" maxLength={150} placeholder="you@school.edu" required onInvalid={event=>setEmailValidationMessage(event.currentTarget)} onInput={event=>clearEmailValidationMessage(event.currentTarget)}/>
+      <label htmlFor="register-school">School</label>
+      <select id="register-school" className="field" name="school_id" required disabled={!schools.length} value={selectedSchool} onChange={event=>setSelectedSchool(event.target.value)}>
+       <option value="">Select your school</option>
+       {schools.map(school=><option key={school.id} value={school.id}>{school.name}</option>)}
+      </select>
+      <label htmlFor="register-role">Role</label>
+      <select id="register-role" className="field" name="role" required value={selectedRole} onChange={event=>setSelectedRole(registrationRole(event.target.value))}>
+       <option value="">Select your role</option>
+       <option value="TEACHER">Teacher</option>
+       <option value="HOD">HOD</option>
+       <option value="ADMIN">Administrator</option>
+      </select>
+       <label htmlFor="register-department">Department{selectedRole==='ADMIN'?' (optional)':''}</label>
+       <select id="register-department" className="field" name="department_id" required={selectedRole!=='ADMIN'} disabled={!selectedSchool||!departments.length} value={selectedDepartment} onChange={event=>setSelectedDepartment(event.target.value)}>
+       <option value="">Select your department</option>
+       {departments.map(department=><option key={department.id} value={department.id}>{department.name}</option>)}
+      </select>
      </>:<>
-      <label htmlFor="login-identity">Email or username</label>
-      <input id="login-identity" className="field" name="identity" type="text" autoComplete="username" placeholder="you@school.edu" required/>
+      <label htmlFor="login-identity">Email</label>
+      <input id="login-identity" className="field" name="identity" type="email" autoComplete="email" maxLength={150} placeholder="you@school.edu" required onInvalid={event=>setEmailValidationMessage(event.currentTarget)} onInput={event=>clearEmailValidationMessage(event.currentTarget)}/>
      </>}
 
      <div className="login-password-label">
@@ -140,7 +221,7 @@ export default function Login({onLogin,onRegister}:Props){
      <span>{registering?'Already have access?':'Need an account?'}</span>
      <a href="/login" onClick={event=>{event.preventDefault();setRegistering(value=>!value);setMessage('')}}>{registering?'Back to sign in':'Create an account'} <span aria-hidden="true">→</span></a>
     </div>
-    <p className="login-disclaimer">New registrations require administrator approval and department assignment.</p>
+    <p className="login-disclaimer">Choose a role and the school and department where your account will operate.</p>
    </div>
   </section>
  </main>;

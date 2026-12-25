@@ -1,17 +1,21 @@
+import base64
+import binascii
 import hashlib
 import hmac
+import json
 import os
 import secrets
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 from fastapi import Depends, HTTPException, Request
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session as DbSession
 
 from .db import get_db
-from .models import AuthSession, User
+from .models import User
 
 SESSION_COOKIE = "school_inventory_session"
 CSRF_COOKIE = "school_inventory_csrf"
@@ -30,8 +34,80 @@ def verify_password(password_hash: str, password: str) -> bool:
         return False
 
 
-def token_digest(token: str) -> str:
-    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+@dataclass(frozen=True)
+class SessionClaims:
+    user_id: int
+    expires_at: datetime
+    credential_version: str
+
+
+def _auth_secret() -> bytes:
+    secret = os.environ.get("AUTH_SECRET_KEY", "")
+    if len(secret.encode("utf-8")) < 32:
+        raise HTTPException(503, "Authentication signing key is not configured")
+    return secret.encode("utf-8")
+
+
+def _encode_segment(value: bytes) -> str:
+    return base64.urlsafe_b64encode(value).rstrip(b"=").decode("ascii")
+
+
+def _decode_segment(value: str) -> bytes:
+    return base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
+
+
+def _credential_version(password_hash: str, secret: bytes) -> str:
+    return hmac.new(secret, password_hash.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def _session_token(user: User, expires_at: datetime, nonce: str) -> str:
+    secret = _auth_secret()
+    payload = {
+        "sub": user.id,
+        "exp": int(expires_at.timestamp()),
+        "cred": _credential_version(user.password_hash, secret),
+        "nonce": nonce,
+    }
+    encoded_payload = _encode_segment(json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8"))
+    signature = _encode_segment(hmac.new(secret, encoded_payload.encode("ascii"), hashlib.sha256).digest())
+    return f"{encoded_payload}.{signature}"
+
+
+def _read_session_token(token: str) -> SessionClaims | None:
+    if len(token) > 4096:
+        return None
+    try:
+        encoded_payload, signature = token.split(".", 1)
+        if not encoded_payload.isascii() or not signature.isascii():
+            return None
+        secret = _auth_secret()
+        expected_signature = _encode_segment(
+            hmac.new(secret, encoded_payload.encode("ascii"), hashlib.sha256).digest()
+        )
+        if not hmac.compare_digest(signature, expected_signature):
+            return None
+        payload = json.loads(_decode_segment(encoded_payload).decode("utf-8"))
+    except (ValueError, TypeError, UnicodeError, json.JSONDecodeError, binascii.Error):
+        return None
+    if not isinstance(payload, dict):
+        return None
+    user_id = payload.get("sub")
+    expires = payload.get("exp")
+    credential_version = payload.get("cred")
+    if (
+        not isinstance(user_id, int)
+        or isinstance(user_id, bool)
+        or user_id < 1
+        or not isinstance(expires, int)
+        or isinstance(expires, bool)
+        or not isinstance(credential_version, str)
+    ):
+        return None
+    return SessionClaims(
+        user_id=user_id,
+        expires_at=datetime.fromtimestamp(expires, timezone.utc),
+        credential_version=credential_version,
+    )
 
 
 def cookie_is_secure() -> bool:
@@ -42,9 +118,15 @@ def cookie_is_secure() -> bool:
 def allowed_origins() -> set[str]:
     return {
         origin.strip().rstrip("/")
-        for origin in os.environ.get("FRONTEND_ORIGIN", "http://localhost:5173").split(",")
+        for origin in os.environ.get(
+            "FRONTEND_ORIGIN",
+            "http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174",
+        ).split(",")
         if origin.strip()
     }
+
+def allow_private_network() -> bool:
+    return os.environ.get("ENVIRONMENT", "").strip().lower() not in {"production", "prod"}
 
 
 def validate_origin(request: Request) -> None:
@@ -55,38 +137,38 @@ def validate_origin(request: Request) -> None:
 
 def authenticate_login(db: DbSession, identity: str, password: str) -> User | None:
     normalized = identity.strip().lower()
-    user = db.scalar(select(User).where((User.username == normalized) | (User.email == normalized)))
+    matches = db.scalars(select(User).where(func.lower(User.email) == normalized).limit(2)).all()
+    if len(matches) > 1:
+        raise HTTPException(409, "Multiple accounts match this email. Contact your school administrator.")
+    user = matches[0] if matches else None
     password_hash = user.password_hash if user else _DUMMY_PASSWORD_HASH
     valid = verify_password(password_hash, password)
-    if not user or not valid or not user.is_active:
+    if not user or not valid:
         return None
     return user
 
 
-def create_session(db: DbSession, user: User, remember_me: bool) -> tuple[str, datetime]:
-    token = secrets.token_urlsafe(32)
+def create_session(user: User, remember_me: bool) -> tuple[str, datetime]:
     lifetime = timedelta(days=30) if remember_me else timedelta(hours=8)
     expires_at = datetime.now(timezone.utc) + lifetime
-    db.add(AuthSession(user_id=user.id, token_hash=token_digest(token), expires_at=expires_at))
-    db.commit()
-    return token, expires_at
+    return _session_token(user, expires_at, secrets.token_urlsafe(16)), expires_at
 
 
 def current_user(request: Request, db: DbSession = Depends(get_db)) -> User:
     token = request.cookies.get(SESSION_COOKIE)
     if not token:
         raise HTTPException(401, "Authentication required", headers={"WWW-Authenticate": "Session"})
-    session = db.scalar(select(AuthSession).where(AuthSession.token_hash == token_digest(token)))
-    now = datetime.now(timezone.utc)
-    if not session or session.revoked_at is not None:
+    claims = _read_session_token(token)
+    if claims is None or claims.expires_at <= datetime.now(timezone.utc):
         raise HTTPException(401, "Session is invalid or expired", headers={"WWW-Authenticate": "Session"})
-    expires_at = session.expires_at
-    if expires_at.tzinfo is None:
-        expires_at = expires_at.replace(tzinfo=timezone.utc)
-    if expires_at <= now:
-        raise HTTPException(401, "Session is invalid or expired", headers={"WWW-Authenticate": "Session"})
-    user = db.get(User, session.user_id)
-    if not user or not user.is_active:
+    user = db.get(User, claims.user_id)
+    if (
+        user is None
+        or not hmac.compare_digest(
+            claims.credential_version,
+            _credential_version(user.password_hash, _auth_secret()),
+        )
+    ):
         raise HTTPException(401, "Session is invalid or expired", headers={"WWW-Authenticate": "Session"})
 
     if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
