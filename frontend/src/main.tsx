@@ -324,7 +324,7 @@ function WorkspaceApp({user,onLogout}:{user:AuthUser;onLogout:()=>void}){
  {reconciliation&&<div className="mt-4"><h3 className="font-semibold">Inventory reconciliation</h3>{reconciliationTable()}</div>}
  </section>}
  {page==='Notifications'&&<NotificationCenter {...notifications} navigate={navigate}/>}
- {page==='Reports'&&<ReportsDashboard user={user} items={items} schools={masters.schools}
+ {page==='Reports'&&<ReportsDashboard user={user} items={scopeItems} schools={masters.schools}
   departments={masters.departments} suppliers={masters.suppliers} requests={requests} orders={orders}/>}
  {page==='Forecasting'&&<AnalyticsDashboard user={user} schools={masters.schools}
   departments={masters.departments} items={items.map(i=>({id:i.id,name:i.name,school_id:i.school_id,
