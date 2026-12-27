@@ -59,7 +59,7 @@ export function NotificationCenter({notices,read,markRead,markUnread,forecastErr
   </div>
   {forecastError&&<p role="alert" className="text-sm text-red-800">Forecast alerts could not be refreshed. {forecastError}</p>}
   {!visible.length?<p className="text-slate-600">No notifications match these filters.</p>:
-   <ul className="grid gap-3">{visible.map(n=><li key={n.id} className={'rounded-lg border border-slate-200 p-3 '+(!read.has(n.id)?'bg-purple-50':'')}>
+   <ul className="grid gap-3">{visible.map(n=><li key={n.id} className={'rounded-lg border border-slate-200 p-3 '+(!read.has(n.id)?'bg-teal-50':'')}>
     <div className="flex flex-wrap items-center gap-2"><span className="status-badge">{n.category}</span>
      <strong>{n.title}</strong><span className="text-xs text-slate-600">{read.has(n.id)?'Read':'Unread'}</span></div>
     <p className="mt-1 text-sm">{n.description}</p>

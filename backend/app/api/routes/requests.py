@@ -3,9 +3,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from ...db import get_db
 from ...models import Request, User
-from ...resource_requests import RequestError, create_request, decide_request
+from ...resource_requests import (
+    RequestError, change_pending_quantity, change_pending_request, create_request, decide_request,
+)
 from ...security import current_user, require_department, require_roles
-from ...schemas.requests import Decision, RequestInput
+from ...schemas.requests import Decision, RequestInput, RequestQuantityInput
 from ...services.records import require, serialize
 
 router = APIRouter()
@@ -24,6 +26,58 @@ def submit(data: RequestInput, user: User = Depends(current_user), db: Session =
         raise HTTPException(409, str(exc)) from exc
     db.commit()
     return request_payload(obj)
+
+
+def owned_request(db, id, user):
+    require_roles(user, "Teacher")
+    require_department(user, user.department_id)
+    if user.department_id is None:
+        raise HTTPException(403, "A department assignment is required")
+    obj = db.scalar(select(Request).where(
+        Request.id == id, Request.requested_by == user.id,
+        Request.school_id == user.school_id, Request.department_id == user.department_id,
+    ).with_for_update().execution_options(populate_existing=True))
+    if obj is None:
+        raise HTTPException(404, "Request not found")
+    return obj
+
+
+@router.put("/api/requests/{id}")
+def edit_request(id: int, data: RequestInput, user: User = Depends(current_user),
+                 db: Session = Depends(get_db)):
+    obj = owned_request(db, id, user)
+    if not data.reason.strip():
+        raise HTTPException(422, "Enter a reason for the request")
+    try:
+        change_pending_request(db, obj, reason=data.reason.strip(), lines=data.items)
+    except RequestError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    db.commit()
+    return request_payload(obj)
+
+
+@router.delete("/api/requests/{id}")
+def delete_request(id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    obj = owned_request(db, id, user)
+    try:
+        change_pending_request(db, obj, delete=True)
+    except RequestError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    db.commit()
+    return {"deleted": True}
+
+
+@router.patch("/api/requests/{id}/items/{item_id}")
+def edit_request_quantity(id: int, item_id: int, data: RequestQuantityInput,
+                          user: User = Depends(current_user), db: Session = Depends(get_db)):
+    obj = owned_request(db, id, user)
+    try:
+        change_pending_quantity(db, obj, item_id, data.quantity)
+    except RequestError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    db.commit()
+    return request_payload(obj)
+
 
 @router.get("/api/requests")
 def requests(user: User = Depends(current_user), db: Session = Depends(get_db)):

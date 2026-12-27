@@ -12,10 +12,7 @@ def locked_items(db, ids, school_id):
         raise RequestError("Every requested item must belong to the request's school")
     return {item.id: item for item in rows}
 
-def create_request(db, *, department_id, user_id, reason, lines):
-    department = db.get(Department, department_id) if department_id is not None else None
-    if department is None:
-        raise RequestError("A valid department is required")
+def request_quantities(db, lines, school_id):
     quantities = {}
     for line in lines:
         if line.quantity <= 0 or line.item_id in quantities:
@@ -23,12 +20,63 @@ def create_request(db, *, department_id, user_id, reason, lines):
         quantities[line.item_id] = line.quantity
     if not quantities:
         raise RequestError("At least one item is required")
-    locked_items(db, sorted(quantities), department.school_id)
+    locked_items(db, sorted(quantities), school_id)
+    return quantities
+
+
+def create_request(db, *, department_id, user_id, reason, lines):
+    department = db.get(Department, department_id) if department_id is not None else None
+    if department is None:
+        raise RequestError("A valid department is required")
+    quantities = request_quantities(db, lines, department.school_id)
     request = Request(school_id=department.school_id, department_id=department.id,
                       requested_by=user_id, reason=reason, status="Pending")
     request.lines = [RequestItem(item_id=id, requested_quantity=qty, issued_quantity=0)
                      for id, qty in sorted(quantities.items())]
     db.add(request)
+    db.flush()
+    return request
+
+
+def ensure_editable_request(db, request):
+    """The caller must lock and authorize the request before calling."""
+    if (request.status != "Pending" or request.approved_by is not None
+            or request.approved_at is not None
+            or any(line.issued_quantity for line in request.lines)):
+        raise RequestError("Only unapproved pending requests can be changed")
+    movement = db.scalar(select(Ledger.id).where(
+        Ledger.reference_type == "request", Ledger.reference_id == request.id
+    ).limit(1))
+    if movement is not None:
+        raise RequestError("Requests with stock movements cannot be changed")
+
+
+def change_pending_quantity(db, request, item_id, quantity):
+    ensure_editable_request(db, request)
+    if quantity <= 0:
+        raise RequestError("Quantity must be positive")
+    line = next((line for line in request.lines if line.item_id == item_id), None)
+    if line is None:
+        raise RequestError("Item not found in request")
+    locked_items(db, [item_id], request.school_id)
+    line.requested_quantity = quantity
+    db.flush()
+
+
+def change_pending_request(db, request, *, reason=None, lines=None, delete=False):
+    ensure_editable_request(db, request)
+    quantities = None if delete else request_quantities(db, lines, request.school_id)
+    for line in list(request.lines):
+        db.delete(line)
+    db.flush()
+    db.expire(request, ["lines"])
+    if delete:
+        db.delete(request)
+    else:
+        request.reason = reason
+        for item_id, quantity in sorted(quantities.items()):
+            db.add(RequestItem(request_id=request.id, item_id=item_id,
+                               requested_quantity=quantity, issued_quantity=0))
     db.flush()
     return request
 

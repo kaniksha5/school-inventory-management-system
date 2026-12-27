@@ -1,9 +1,12 @@
-import {useEffect,useState,type FormEvent} from 'react';
+import SchoolSuppliesIllustration from "./SchoolSuppliesIllustration";
+import BrandMark from './BrandMark';
+import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {api} from './api';
 import type {RegistrationInput,RegistrationRole} from './auth';
 import {clearEmailValidationMessage,setEmailValidationMessage} from './validation';
 
 type Props = {
+ initialRegistering?:boolean;
  onLogin:(identity:string,password:string,rememberMe:boolean)=>Promise<void>;
  onRegister:(input:RegistrationInput)=>Promise<void>;
 };
@@ -15,16 +18,21 @@ function registrationRole(value:string):RegistrationRole|''{
  return value==='TEACHER'||value==='HOD'||value==='ADMIN'?value:'';
 }
 
-export default function Login({onLogin,onRegister}:Props){
+export default function Login({onLogin,onRegister,initialRegistering=false}:Props){
+ const formRenderTimestamp=useRef(Date.now());
  const [showPassword,setShowPassword]=useState(false);
  const [message,setMessage]=useState('');
- const [registering,setRegistering]=useState(false);
+ const [registering,setRegistering]=useState(initialRegistering);
  const [busy,setBusy]=useState(false);
  const [schools,setSchools]=useState<SchoolOption[]>([]);
  const [departments,setDepartments]=useState<DepartmentOption[]>([]);
  const [selectedSchool,setSelectedSchool]=useState('');
  const [selectedDepartment,setSelectedDepartment]=useState('');
  const [selectedRole,setSelectedRole]=useState<RegistrationRole|''>('');
+
+ useEffect(()=>{
+  formRenderTimestamp.current=Date.now();
+ },[registering]);
 
  useEffect(()=>{
   if(!registering)return;
@@ -57,6 +65,14 @@ export default function Login({onLogin,onRegister}:Props){
   setMessage('');
   const form=new FormData(event.currentTarget);
   try{
+   if(String(form.get('security_val')||'').trim()){
+    setMessage('Unable to submit the form. Please try again.');
+    return;
+   }
+   if(Date.now()-formRenderTimestamp.current<1200){
+    setMessage('Please wait a moment, then try again.');
+    return;
+   }
    if(registering){
     const schoolId=Number(form.get('school_id'));
     const role=form.get('role');
@@ -99,7 +115,7 @@ export default function Login({onLogin,onRegister}:Props){
  return <main className="login-page">
   <section className="login-story" aria-label="School Inventory">
    <a className="login-brand" href="/" aria-label="School Inventory home">
-    <span className="login-brand-mark">SI</span>
+    <span className="login-brand-mark"><BrandMark/></span>
     <span><strong>School Inventory</strong><small>Predictive Resource Planning</small></span>
    </a>
    <div className="login-story-content">
@@ -107,54 +123,7 @@ export default function Login({onLogin,onRegister}:Props){
     <h1>Make every resource go further.</h1>
     <p className="login-story-copy">A clearer view of inventory, requests, procurement, and resource planning for your school.</p>
     <div className="login-illustration" aria-hidden="true">
-     <svg className="resource-scene" viewBox="0 0 480 270" focusable="false">
-      <defs>
-       <linearGradient id="book-top" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#eadffa"/><stop offset="1" stopColor="#c6a9e5"/></linearGradient>
-       <linearGradient id="book-front" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#9b75c6"/><stop offset="1" stopColor="#67468f"/></linearGradient>
-       <linearGradient id="book-side" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#765398"/><stop offset="1" stopColor="#4a3268"/></linearGradient>
-       <linearGradient id="book-pink" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#e9b9d8"/><stop offset="1" stopColor="#bc77ae"/></linearGradient>
-       <linearGradient id="cup-front" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#d5c1ef"/><stop offset="1" stopColor="#a484ce"/></linearGradient>
-       <linearGradient id="cup-side" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#9470bd"/><stop offset="1" stopColor="#68498f"/></linearGradient>
-       <filter id="scene-shadow" x="-30%" y="-30%" width="160%" height="180%"><feGaussianBlur in="SourceAlpha" stdDeviation="7"/><feOffset dy="7"/><feComponentTransfer><feFuncA type="linear" slope=".28"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-      </defs>
-      <circle cx="238" cy="128" r="112" fill="#c6a9e5" opacity=".07"/>
-      <circle cx="238" cy="128" r="88" fill="none" stroke="#eadffa" strokeOpacity=".18" strokeDasharray="2 8"/>
-      <path d="M58 91h28M72 77v28M387 72h22M398 61v22" stroke="#d9c9ee" strokeOpacity=".65" strokeWidth="2" strokeLinecap="round"/>
-      <circle cx="105" cy="70" r="3" fill="#f1d29a"/><circle cx="377" cy="146" r="3" fill="#f1d29a"/>
-      <ellipse cx="237" cy="221" rx="170" ry="27" fill="#1d1329" opacity=".42"/>
-      <g className="scene-stack" filter="url(#scene-shadow)">
-       <path d="m101 174 129-65 139 69-130 66z" fill="url(#book-top)"/>
-       <path d="m101 174 138 70v16l-138-70z" fill="url(#book-front)"/>
-       <path d="m239 244 130-66v16l-130 66z" fill="url(#book-side)"/>
-       <path d="m119 145 111-56 119 59-111 57z" fill="url(#book-pink)"/>
-       <path d="m119 145 119 60v17l-119-60z" fill="#a45f9c"/>
-       <path d="m238 205 111-57v17l-111 57z" fill="#754878"/>
-       <path d="m143 112 87-44 94 46-87 45z" fill="url(#book-top)"/>
-       <path d="m143 112 94 47v14l-94-47z" fill="#9370b9"/>
-       <path d="m237 159 87-45v14l-87 45z" fill="#664986"/>
-       <path d="m116 177 119 60M133 169l119 60M153 160l119 60" fill="none" stroke="#f8f2ff" strokeOpacity=".64" strokeWidth="2"/>
-       <path d="m139 145 93 47M159 135l93 47" fill="none" stroke="#f5eafa" strokeOpacity=".68" strokeWidth="2"/>
-       <path d="m169 111 60 30M182 104l60 30" fill="none" stroke="#fff6fc" strokeOpacity=".7" strokeWidth="2"/>
-       <path d="m103 174 129-65 137 69" fill="none" stroke="#f4ecfc" strokeOpacity=".7" strokeWidth="2"/>
-      </g>
-      <g className="scene-supplies" filter="url(#scene-shadow)">
-       <path d="m345 162 25-13 27 13-26 14z" fill="#e0d1f1"/>
-       <path d="M351 159 343 116l5-8 12 48z" fill="#c6a9e5"/>
-       <path d="m361 156 7-49 7-7 1 58z" fill="#f1d29a"/>
-       <path d="m375 157 19-40 8-4-12 49z" fill="#bc8dcc"/>
-       <path d="m343 162 27 14v36l-27-14z" fill="url(#cup-front)"/>
-       <path d="m370 176 27-14v36l-27 14z" fill="url(#cup-side)"/>
-       <path d="M343 162c0-7 12-13 27-13s27 6 27 13-12 14-27 14-27-7-27-14Z" fill="#dfd0f0"/>
-       <path d="M351 162c0-4 9-8 19-8s19 4 19 8-9 9-19 9-19-5-19-9Z" fill="#61427f"/>
-      </g>
-      <g transform="translate(65 112) rotate(-28)">
-       <g className="scene-book">
-        <rect x="0" y="0" width="50" height="34" rx="4" fill="url(#book-pink)"/>
-        <path d="M8 7h34M8 13h27M8 19h31" stroke="#fff2fb" strokeWidth="2" strokeLinecap="round"/>
-        <path d="M0 30h50" stroke="#80527e" strokeWidth="4"/>
-       </g>
-      </g>
-     </svg>
+     <SchoolSuppliesIllustration/>
     </div>
     <div className="login-feature-list">
      <span>Inventory</span><span>Procurement</span><span>Forecasting</span>
@@ -166,7 +135,7 @@ export default function Login({onLogin,onRegister}:Props){
   <section className="login-panel">
    <div className="login-form-wrap">
     <div className="login-mobile-brand">
-     <span className="login-brand-mark">SI</span>
+     <span className="login-brand-mark"><BrandMark/></span>
      <span><strong>School Inventory</strong><small>Predictive Resource Planning</small></span>
     </div>
     <p className="login-eyebrow">YOUR SCHOOL WORKSPACE</p>
@@ -174,6 +143,9 @@ export default function Login({onLogin,onRegister}:Props){
     <p className="login-intro">{registering?'Choose your school, department, and account role.':'Sign in to continue to your school operations workspace.'}</p>
 
     <form className="login-form" onSubmit={submit}>
+     <div aria-hidden="true" style={{position:'absolute',left:'-10000px',width:1,height:1,overflow:'hidden',pointerEvents:'none'}}>
+      <input type="text" name="security_val" tabIndex={-1} autoComplete="off"/>
+     </div>
      {registering?<>
       <label htmlFor="register-username">Full name</label>
       <input id="register-username" className="field" name="username" type="text" autoComplete="name" maxLength={150} required/>

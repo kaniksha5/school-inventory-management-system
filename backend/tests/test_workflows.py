@@ -138,3 +138,56 @@ def test_partial_receipts(db):
     assert db.get(Item, 1).on_hand == 120
     ledger = list(db.scalars(select(Ledger).order_by(Ledger.id)))
     assert [(entry.kind, entry.quantity) for entry in ledger] == [("IN", 40), ("IN", 60)]
+
+
+def test_teacher_can_edit_and_delete_only_own_pending_request(db):
+    from types import SimpleNamespace
+    from app.api.routes.requests import delete_request, edit_request
+    from app.schemas.requests import RequestInput, RequestLineInput
+
+    teacher = SimpleNamespace(id=1, school_id=1, department_id=1, role="Teacher")
+    other = SimpleNamespace(id=2, school_id=1, department_id=1, role="Teacher")
+    request = create_request(db, department_id=1, user_id=1, reason="Class",
+                             lines=[RequestLineInput(item_id=1, quantity=2)])
+    db.commit()
+    data = RequestInput(reason="Updated", items=[RequestLineInput(item_id=1, quantity=4)])
+    with pytest.raises(HTTPException) as denied:
+        edit_request(request.id, data, other, db)
+    assert denied.value.status_code == 404
+    result = edit_request(request.id, data, teacher, db)
+    assert result["reason"] == "Updated"
+    assert result["items"][0]["requested_quantity"] == 4
+    decide_request(db, request.id, "Approve", 1)
+    db.commit()
+    with pytest.raises(HTTPException) as approved:
+        delete_request(request.id, teacher, db)
+    assert approved.value.status_code == 409
+
+    pending = create_request(db, department_id=1, user_id=1, reason="Another",
+                             lines=[RequestLineInput(item_id=1, quantity=1)])
+    db.commit()
+    assert delete_request(pending.id, teacher, db) == {"deleted": True}
+
+
+def test_teacher_can_change_one_pending_item_quantity(db):
+    from types import SimpleNamespace
+    from app.api.routes.requests import edit_request_quantity
+    from app.schemas.requests import RequestLineInput, RequestQuantityInput
+
+    teacher = SimpleNamespace(id=1, school_id=1, department_id=1, role="Teacher")
+    other = SimpleNamespace(id=2, school_id=1, department_id=1, role="Teacher")
+    request = create_request(db, department_id=1, user_id=1, reason="Class",
+                             lines=[RequestLineInput(item_id=1, quantity=2)])
+    db.commit()
+    data = RequestQuantityInput(quantity=4)
+    with pytest.raises(HTTPException) as denied:
+        edit_request_quantity(request.id, 1, data, other, db)
+    assert denied.value.status_code == 404
+    result = edit_request_quantity(request.id, 1, data, teacher, db)
+    assert result["items"][0]["requested_quantity"] == 4
+    assert result["reason"] == "Class"
+    decide_request(db, request.id, "Approve", 1)
+    db.commit()
+    with pytest.raises(HTTPException) as approved:
+        edit_request_quantity(request.id, 1, data, teacher, db)
+    assert approved.value.status_code == 409

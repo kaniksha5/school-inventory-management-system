@@ -14,11 +14,11 @@ export default defineConfig({
     port: 5173,
     headers: {
       ...sharedSecurityHeaders,
-      'Content-Security-Policy': "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ws://localhost:5173",
+      'Content-Security-Policy': "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ws://localhost:5173" + (process.env.SCHOOL_DEMO_API_TARGET ? " ws://localhost:5181" : ""),
     },
     proxy: {
       '/api': {
-        target: 'http://127.0.0.1:8000',
+        target: process.env.SCHOOL_DEMO_API_TARGET || 'http://127.0.0.1:8000',
       },
     },
   },

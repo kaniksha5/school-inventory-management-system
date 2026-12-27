@@ -4,7 +4,10 @@ import AnalyticsDashboard from './AnalyticsDashboard';
 import {NotificationBell,NotificationCenter,useNotifications} from './NotificationCenter';
 import ReportsDashboard from './ReportsDashboard';
 import Login from './Login';
+import LandingPage from './LandingPage';
 import RoleOverview from './RoleOverview';
+import SidebarProfile from './SidebarProfile';
+import BrandMark from './BrandMark';
 import {requestLines} from './requestDraft';
 import {api,ApiError} from './api';
 import {workspacePathForRole} from './auth';
@@ -12,6 +15,7 @@ import type {AuthUser,RegistrationInput} from './auth';
 import {clearEmailValidationMessage,setEmailValidationMessage} from './validation';
 import {workspaceItems,workspaceRequests,type WorkspaceRole} from './workspace';
 import './style.css';
+import './theme.css';
 type Row = Record<string,any>;
 const pages=['Overview','Inventory','Requests','Procurement','Stock ledger','Forecasting','Reports','Directory','Users'];
 const navIcons:Record<string,string>={
@@ -166,9 +170,15 @@ function WorkspaceApp({user,onLogout}:{user:AuthUser;onLogout:()=>void}){
  function change(k:string,v:any){setValues(old=>({...old,[k]:v,...(k==='school_id'?{department_id:'',category_id:'',supplier_id:'',item_id:'',lines:[]}:{})}))}
  const name=(id:any, list:Row[])=>list.find(x=>x.id===Number(id))?.name||'#'+id;
  const itemName=(id:any)=>name(id,items);
+ const syntheticDemoServer=import.meta.env.DEV&&window.location.port==='5181';
+ const isSyntheticDemoItem=(itemName:string)=>{
+  const normalized=itemName.trim().toLowerCase();
+  return normalized.startsWith('demo only')||normalized.includes('synthetic forecast item');
+ };
  const scoped=role==='HOD'||role==='Teacher';
  const assigned=masters.departments.find((d:Row)=>d.id===user.department_id);
- const scopeItems=workspaceItems(items,role,scoped?String(assigned?.school_id||''):school);
+ const scopeItems=workspaceItems(items,role,scoped?String(assigned?.school_id||''):school)
+  .filter(item=>syntheticDemoServer||!isSyntheticDemoItem(item.name));
  const scopeRequests=workspaceRequests(requests,role,String(user.department_id||''));
  const filtered=scopeItems.filter(i=>(!lowOnly||page!=='Inventory'||i.available<=i.reorder)&&(!school||i.school_id===+school)&&(!category||i.category_id===+category)&&(!search||[i.name,name(i.category_id,masters.categories)].join(' ').toLowerCase().includes(search.toLowerCase())));
  async function moreLedger(){setLedgerLoading(true);try{const next=await api('/ledger?limit=1000&offset='+ledger.length);setLedger(old=>[...old,...next.filter((r:Row)=>!old.some(x=>x.id===r.id))]);setLedgerMore(next.length===1000)}catch(e){setError(String(e))}finally{setLedgerLoading(false)}}
@@ -196,7 +206,12 @@ function WorkspaceApp({user,onLogout}:{user:AuthUser;onLogout:()=>void}){
   if(error){setFormError(error);return}
   const reason=String(values.reason||'').trim();
   if(!reason){setFormError('Enter a reason for the request.');return}
-  await action('/requests',{items:lines,reason});return;
+  await action(values.id?'/requests/'+values.id:'/requests',{items:lines,reason},values.id?'PUT':'POST');return;
+ }
+ if(form==='request-quantity'){
+  const quantity=Number(values.quantity);
+  if(!Number.isInteger(quantity)||quantity<1){setFormError('Enter a positive whole quantity.');return}
+  await action('/requests/'+values.request_id+'/items/'+values.item_id,{quantity},'PATCH');return;
  }
  if(form==='movement'){await action('/movements',{item_id:+values.item_id,quantity:+values.quantity,kind:values.kind,department_id:+values.department_id||null,notes:values.notes||null});return}
  if(form==='order'){
@@ -224,17 +239,17 @@ function WorkspaceApp({user,onLogout}:{user:AuthUser;onLogout:()=>void}){
  const badge=(s:string)=><span className={'status-badge '+(['Rejected','High','OUT'].includes(s)?'status-danger':['Pending','Partial','Underutilised'].includes(s)?'status-warning':'status-positive')}>{s}</span>;
  return <div className="min-h-screen md:flex">
  <aside className="workspace-sidebar">
-  <div className="sidebar-brand"><span className="brand-mark">SI</span><div><strong>School Inventory</strong><small>Resource planning</small></div></div>
+  <div className="sidebar-brand"><span className="brand-mark"><BrandMark/></span><div><strong>School Inventory</strong><small>Resource planning</small></div></div>
   <div className="sidebar-caption">WORKSPACE</div>
   <nav aria-label="Main navigation" className="sidebar-nav">
    {[...rolePages[role],'Notifications'].map(p=><button key={p} aria-current={page===p?'page':undefined} onClick={()=>navigate(p)} className={'nav-button '+(page===p?'nav-active':'')}><NavIcon page={p}/><span>{p==='Overview'?'Home':p==='Inventory'?'Inventory Stock':p==='Forecasting'?'Analytics & Planning':p}</span></button>)}
   </nav>
+  <SidebarProfile user={user} onLogout={onLogout}/>
  </aside>
- <main className="min-w-0 flex-1"><header className="border-b border-slate-200 bg-white px-6 py-4 flex flex-wrap items-center justify-between gap-3"><span className="text-sm font-semibold text-slate-500">Resource management / {page==='Overview'?'Home':page==='Inventory'?'Inventory Stock':page==='Forecasting'?'Analytics & Planning':page}</span><div className="flex items-center gap-3"><span className="workspace-select">{user.role} · {user.username}</span><NotificationBell count={notifications.unread} onClick={()=>setPage('Notifications')}/><button className="secondary" onClick={onLogout}>Log out</button></div></header>
- <div className="mx-auto max-w-7xl p-5 lg:p-9 grid gap-6"><div className="page-heading"><div className="text-xs font-bold tracking-widest brand-text uppercase">School operations</div><h1 className="mt-1 text-3xl font-bold">{page==='Overview'?'Inventory overview':page==='Inventory'?'Inventory Stock':page==='Forecasting'?'Analytics & Planning':page}</h1><p className="mt-1 text-slate-500">Manage school resources, procurement and demand planning.</p></div>
+ <main className="min-w-0 flex-1"><header className="border-b border-slate-200 bg-white px-6 py-4 flex flex-wrap items-center justify-between gap-3"><span className="text-sm font-semibold text-slate-500">Resource management / {page==='Overview'?'Home':page==='Inventory'?'Inventory Stock':page==='Forecasting'?'Analytics & Planning':page}</span><div className="flex items-center gap-3"><NotificationBell count={notifications.unread} onClick={()=>setPage('Notifications')}/></div></header>
+ <div className="workspace-content mx-auto max-w-7xl p-5 lg:p-9 grid gap-6"><div className="page-heading"><h1 className="mt-1 text-3xl font-bold">{page==='Overview'?'Inventory overview':page==='Inventory'?'Inventory Stock':page==='Forecasting'?'Analytics & Planning':page}</h1><p className="mt-1 text-slate-500">Manage school resources, procurement and demand planning.</p></div>
  {loading&&<p role="status" className="panel">Loading workspace data…</p>}
- {error&&<div role="alert" className="rounded-lg bg-red-50 p-3 text-red-800">{error}</div>}{notice&&<div role="status" className="rounded-lg bg-purple-50 p-3 text-purple-800">{notice}</div>}
- {scoped&&<div className="panel"><span className="text-sm text-slate-600">School-wide inventory · {assigned?.name||'Assigned department'}</span></div>}
+ {error&&<div role="alert" className="rounded-lg bg-red-50 p-3 text-red-800">{error}</div>}{notice&&<div role="status" className="rounded-lg bg-teal-50 p-3 text-teal-800">{notice}</div>}
  {(!scoped&&page==='Inventory')&&<div className="flex flex-wrap gap-3"><input className="field" placeholder="Search inventory" value={search} onChange={e=>setSearch(e.target.value)}/><select className="field" value={school} onChange={e=>{setSchool(e.target.value);setDepartment('')}}><option value="">All schools</option>{masters.schools.map((r:Row)=><option key={r.id} value={r.id}>{r.name}</option>)}</select><select className="field" value={department} onChange={e=>setDepartment(e.target.value)}><option value="">All departments</option>{masters.departments.filter((d:Row)=>!school||d.school_id===+school).map((r:Row)=><option key={r.id} value={r.id}>{r.name}</option>)}</select></div>}
  {page==='Overview'&&role==='Administrator'&&<><div className="grid grid-cols-2 lg:grid-cols-4 gap-4">{[['Total items',summary.items],['On-hand units',items.reduce((n,i)=>n+Number(i.on_hand||0),0)],['Available units',summary.available],['Reserved units',items.reduce((n,i)=>n+Number(i.reserved||0),0)],['Low stock',summary.low],['Pending requests',summary.pending],['Active orders',summary.orders]].map(([k,v])=><div className="panel metric-card" key={k}><div className="text-sm text-slate-500">{k}</div><div className={'mt-2 text-3xl font-bold '+(k==='Low stock'&&Number(v)>0?'text-red-700':'brand-text')}>{v??'—'}</div></div>)}</div><section className="panel"><h2 className="mb-3 text-xl font-semibold">Stock alerts</h2>{table(['Item','School','Available','Reorder level'],filtered.filter(i=>i.available<=i.reorder).map(i=>[i.name,name(i.school_id,masters.schools),i.available,i.reorder]))}</section></>}
  {page==='Overview'&&<RoleOverview role={role} items={scopeItems} requests={scopeRequests} ledger={ledger} loading={loading} api={api} school={school} department={department} teacher={teacher} navigate={navigate}/>}
@@ -246,7 +261,6 @@ function WorkspaceApp({user,onLogout}:{user:AuthUser;onLogout:()=>void}){
    {role==='Administrator'&&<>
     <button className="secondary" onClick={()=>open('movement',{kind:'IN'})}>Stock in</button>
     <button className="secondary" onClick={()=>open('movement',{kind:'OUT'})}>Stock out</button>
-    <button className="secondary" disabled={saving} onClick={reconcile}>Reconcile</button>
     <button className="secondary" onClick={()=>setPage('Stock ledger')}>Movement history</button>
    </>}
    {['Administrator','HOD'].includes(role)&&<button className="primary" onClick={()=>open('item',{lead_days:14,safety:5,reorder:10,minimum:1,school_id:assigned?.school_id||school||''})}>Add item</button>}
@@ -274,13 +288,21 @@ function WorkspaceApp({user,onLogout}:{user:AuthUser;onLogout:()=>void}){
  {!scopeRequests.filter(r=>!requestStatus||r.status===requestStatus).length&&<p className="text-sm text-slate-600">
   {requestStatus?'No requests match this status.':role==='Teacher'?'You have not submitted any requests yet.':'No resource requests to display.'}
  </p>}
- {!!scopeRequests.filter(r=>!requestStatus||r.status===requestStatus).length&&table(['Request','Requester','Items','Reason','Status','Actions'],scopeRequests.filter(r=>!requestStatus||r.status===requestStatus).map(r=>[
+ {!!scopeRequests.filter(r=>!requestStatus||r.status===requestStatus).length&&table(
+ ['Request','Requester','Item','Requested','Reserved','Issued','Reason','Status','Actions'],
+ scopeRequests.filter(r=>!requestStatus||r.status===requestStatus).flatMap(r=>(r.items||[]).map((l:Row)=>[
   <div>#{r.id}{r.created&&<div className="text-xs text-slate-500">{new Date(r.created).toLocaleDateString()}</div>}</div>,
   users.find(u=>u.id===r.requested_by)?.username||'#'+r.requested_by,
-  <div>{(r.items||[]).map((l:Row)=><div key={l.id}>{itemName(l.item_id)} · {l.requested_quantity} requested · {r.status==='Approved'?Math.max(0,l.requested_quantity-l.issued_quantity):0} reserved · {l.issued_quantity} issued</div>)}</div>,
-  r.reason,badge(r.status),<div className="flex gap-2">{(role==='HOD'&&r.status==='Pending'?['Approve','Reject']:role==='Administrator'&&r.status==='Approved'?['Issue']:[]).map(a=>
-   <button className={'secondary '+(a==='Reject'?'danger-button':'')} key={a} disabled={saving} onClick={()=>open('decision',{request_id:r.id,action:a})}>{a}</button>)}</div>
- ]))}</>}</section>}
+  itemName(l.item_id),l.requested_quantity,
+  r.status==='Approved'?Math.max(0,l.requested_quantity-l.issued_quantity):0,l.issued_quantity,
+  r.reason,badge(r.status),<div className="flex flex-wrap gap-2">{role==='Teacher'&&r.status==='Pending'&&<>
+   <button className="secondary" disabled={saving} aria-label={'Edit '+itemName(l.item_id)}
+    onClick={()=>open('request-quantity',{request_id:r.id,item_id:l.item_id,quantity:l.requested_quantity})}>Edit item</button>
+   <button className="secondary danger-button" disabled={saving} onClick={()=>{
+    if(window.confirm('Delete the entire pending request, including all its items? This cannot be undone.'))void action('/requests/'+r.id,undefined,'DELETE');
+   }}>Delete request</button></>}{(role==='HOD'&&r.status==='Pending'?['Approve','Reject']:role==='Administrator'&&r.status==='Approved'?['Issue']:[]).map(a=>
+   <button className={'secondary '+(a==='Reject'?'danger-button':'')} key={a} disabled={saving} onClick={()=>open('decision',{request_id:r.id,action:a})}>{a} request</button>)}</div>
+ ])))}</>}</section>}
  {page==='Procurement'&&<section className="panel"><div className="mb-4 flex justify-between"><h2 className="text-xl font-semibold">Purchase orders</h2>{role==='Administrator'&&<button className="primary" onClick={()=>open('order',{school_id:school||''})}>Create order</button>}</div>
  {table(['Order','Supplier','Expected','Status','Lines','Actions'],orders.map(o=>['PO-'+o.id,name(o.supplier_id,masters.suppliers),o.expected,badge(o.status),
   <div>{(o.lines||[]).map((l:Row)=><div className="py-1" key={l.id}>{itemName(l.item_id)} · Ordered {l.quantity} · Received {l.received} · Pending {l.pending??Math.max(0,l.quantity-l.received)}
@@ -310,9 +332,13 @@ function WorkspaceApp({user,onLogout}:{user:AuthUser;onLogout:()=>void}){
  {page==='Directory'&&<section className="panel"><div className="mb-4 flex justify-between"><h2 className="text-xl font-semibold">School directory</h2><button className="primary" onClick={()=>open('master',{kind:'schools'})}>Add record</button></div>{Object.entries(masters).map(([k,rs])=><div className="mb-5" key={k}><h3 className="capitalize font-semibold">{k}</h3>{table(['Name','ID','Actions'],(rs as Row[]).map(r=>[r.name,r.id,<div className="flex gap-2"><button className="secondary" onClick={()=>open('master',{...r,kind:k})}>Edit</button>{k!=='schools'&&<button className="secondary danger-button" disabled={saving} onClick={()=>{const label=k.replace(/ies$/,'y').replace(/s$/,'');if(window.confirm(`Delete this ${label}?`))void action(`/masters/${k}/${r.id}`,undefined,'DELETE')}}>Delete</button>}</div>]))}</div>)}</section>}
  {page==='Users'&&<section className="panel"><div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-semibold">User accounts</h2><p className="mt-1 text-sm text-slate-500">Accounts are school-scoped; HOD and Teacher accounts need a department.</p></div><button className="primary" onClick={()=>open('user',{role:'Teacher',is_active:true,school_id:school||''})}>Add user</button></div>{table(['Name','Email','Role','Department','Access','Actions'],users.map(account=>[account.username,account.email,account.role,account.department_id?name(account.department_id,masters.departments):'—','Active',<button className="secondary" onClick={()=>open('user-edit',{...account})}>Manage</button>]))}</section>}
  {form&&<div className="dialog-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setForm('')}}>
- <section id="record-dialog" className="record-dialog" role="dialog" aria-modal="true" aria-labelledby="record-dialog-title">
- <div className="dialog-header"><div><p className="dialog-eyebrow">School inventory</p><h2 id="record-dialog-title" className="text-xl font-semibold capitalize">{form==='master'?'Directory record':form==='decision'?'Review request':form}</h2></div><button className="secondary" aria-label="Close dialog" onClick={()=>setForm('')}>Close</button></div>
- <form onSubmit={submit} className="record-form">
+ <section id="record-dialog" className={'record-dialog'+(form==='request'?' request-dialog':'')} role="dialog" aria-modal="true" aria-labelledby="record-dialog-title">
+ <div className="dialog-header"><div><p className="dialog-eyebrow">School inventory</p><h2 id="record-dialog-title" className="text-xl font-semibold capitalize">{form==='request-quantity'?'Edit item':form==='request'&&values.id?'Edit request':form==='master'?'Directory record':form==='decision'?'Review request':form}</h2></div><button className="secondary" aria-label="Close dialog" onClick={()=>setForm('')}>Close</button></div>
+ <form onSubmit={submit} className={'record-form'+(['request','request-quantity'].includes(form)?' request-form':'')}>
+ {form==='request-quantity'&&<>
+  <div><span className="text-sm text-slate-600">Item</span><p className="font-semibold">{itemName(values.item_id)}</p></div>
+  {field('quantity','Requested quantity','number')}
+ </>}
  {form==='item'&&<>{field('name','Item name')}
  {select('school_id','School',masters.schools)}{select('category_id','Category',masters.categories.filter((c:Row)=>c.school_id===+values.school_id))}
  {field('unit','Unit')}{field('lead_days','Lead days','number')}{field('safety','Safety stock','number')}{field('reorder','Reorder level','number')}{field('minimum','Minimum order','number')}
@@ -326,22 +352,51 @@ function WorkspaceApp({user,onLogout}:{user:AuthUser;onLogout:()=>void}){
  }}>Link supplier</button>
  <div>{(values.suppliers||[]).map((link:Row,index:number)=><div className="flex items-center justify-between gap-2" key={link.supplier_id}>{name(link.supplier_id,masters.suppliers)} · {link.unit_price}<button type="button" className="secondary" onClick={()=>setValues({...values,suppliers:values.suppliers.filter((_:Row,i:number)=>i!==index)})}>Remove</button></div>)}</div>
  </>}
- {['request','movement','order'].includes(form)&&<>
+ {form==='request'&&<>
+ <section className="request-items-editor">
+  <h3>Requested items</h3>
+  <p className="request-help">{values.id?'Edit the items already in this request.':'Choose items and quantities for this request.'}</p>
+  {(values.lines||[]).map((line:Row,index:number)=><div className={'request-line'+(values.lines.length===1&&values.id?' request-line-single':'')} key={index}>
+   <label>Item {index+1}<select className="field" value={line.item_id} required onChange={e=>
+    change('lines',values.lines.map((l:Row,i:number)=>i===index?{...l,item_id:Number(e.target.value)}:l))}>
+    {scopeItems.map(item=><option key={item.id} value={item.id}>{item.name} · {item.available} available</option>)}
+   </select></label>
+   <label>Quantity<input className="field" type="number" min="1" step="1" required value={line.quantity}
+    onChange={e=>change('lines',values.lines.map((l:Row,i:number)=>i===index?{...l,quantity:Number(e.target.value)}:l))}/></label>
+   {(!values.id||values.lines.length>1)&&<button type="button" className="secondary danger-button" onClick={()=>change('lines',values.lines.filter((_:Row,i:number)=>i!==index))}>Remove</button>}
+  </div>)}
+  {!values.id&&<div className="request-line request-draft">
+   {select('item_id',(values.lines?.length||0)>0?'Add item':'Item',scopeItems.map(i=>({...i,name:`${i.name} · ${i.available} available`})),!values.lines?.length)}
+   {field('quantity','Quantity','number',!values.lines?.length)}
+   <button type="button" className="secondary" onClick={()=>{
+    if(!values.item_id||!Number.isInteger(+values.quantity)||+values.quantity<=0){setFormError('Select an item and enter a positive whole quantity.');return}
+    if(values.lines?.some((l:Row)=>l.item_id===+values.item_id)){setFormError('This item is already added.');return}
+    setFormError('');setValues({...values,lines:[...(values.lines||[]),{item_id:+values.item_id,quantity:+values.quantity}],item_id:'',quantity:''});
+   }}>Add item</button>
+  </div>}
+  {values.item_id&&Number(values.quantity)>Number(scopeItems.find(i=>i.id===+values.item_id)?.available)&&
+   <p className="text-sm text-amber-800">Requested quantity exceeds current availability. Approval requires enough available stock.</p>}
+ </section>
+ <label className="request-reason">Reason<textarea className="field" required value={values.reason??''}
+  placeholder="Explain why these resources are needed" onChange={e=>change('reason',e.target.value)}/></label>
+ </>}
+ {['movement','order'].includes(form)&&<>
  {form==='order'&&<>{select('school_id','School',masters.schools)}
  {select('supplier_id','Supplier',masters.suppliers.filter((r:Row)=>r.school_id===+values.school_id))}{field('expected','Expected date','date')}</>}
- {select('item_id','Item',form==='order'?items.filter(i=>i.school_id===+values.school_id):form==='request'?scopeItems.map(i=>({...i,name:`${i.name} · ${i.available} available` })):items,form==='movement'||!(values.lines?.length))}
+ {select('item_id','Item',form==='order'?items.filter(i=>i.school_id===+values.school_id):items,form==='movement'||!(values.lines?.length))}
  {field('quantity','Quantity','number',form==='movement'||!(values.lines?.length))}
- {form==='request'&&values.item_id&&Number(values.quantity)>Number(scopeItems.find(i=>i.id===+values.item_id)?.available)&&
-  <p className="text-sm text-amber-800">Requested quantity exceeds current availability. Approval requires enough available stock.</p>}
- {['request','order'].includes(form)&&<>
+ {form==='order'&&<>
  <button type="button" className="secondary" onClick={()=>{
   if(!values.item_id||!Number.isInteger(+values.quantity)||+values.quantity<=0){setFormError('Select an item and enter a positive whole quantity.');return}
   if(values.lines?.some((l:Row)=>l.item_id===+values.item_id)){setFormError('This item is already added.');return}
   setFormError('');setValues({...values,lines:[...(values.lines||[]),{item_id:+values.item_id,quantity:+values.quantity}],item_id:'',quantity:''});
  }}>Add another item</button>
- <div>{(values.lines||[]).map((l:Row,n:number)=><div key={n}>{itemName(l.item_id)} × {l.quantity} <button type="button" className="secondary" onClick={()=>change('lines',values.lines.filter((_:Row,i:number)=>i!==n))}>Remove</button></div>)}</div></>}
+ <div>{(values.lines||[]).map((l:Row,n:number)=><div key={n} className="flex flex-wrap items-center gap-2 py-1">
+  <span>{itemName(l.item_id)}</span>
+  <span>× {l.quantity}</span>
+  <button type="button" className="secondary" onClick={()=>change('lines',values.lines.filter((_:Row,i:number)=>i!==n))}>Remove</button>
+ </div>)}</div></>}
  </>}
- {form==='request'&&field('reason','Reason')}
  {form==='movement'&&<><label>Type<select className="field" value={values.kind||''} required onChange={e=>change('kind',e.target.value)}><option value="">Select type</option><option>IN</option><option>OUT</option></select></label>
  {select('department_id','Department',masters.departments.filter((d:Row)=>d.school_id===items.find(i=>i.id===+values.item_id)?.school_id),false)}{field('notes','Notes','text',false)}</>}
  {form==='receipt'&&<>{field('quantity','Received quantity','number')}{field('notes','Notes','text',false)}</>}
@@ -357,7 +412,7 @@ function WorkspaceApp({user,onLogout}:{user:AuthUser;onLogout:()=>void}){
   {values.action==='Approve'&&<p className="text-sm text-slate-600">Approval reserves stock if sufficient quantities are still available.</p>}
  </div>}
  {formError&&<p role="alert" className="text-red-700">{formError}</p>}
- <button className="primary self-end" type="submit" disabled={saving}>{saving?'Saving…':'Save record'}</button></form></section></div>}
+ <button className="primary self-end" type="submit" disabled={saving}>{saving?'Saving…':form==='request-quantity'||(form==='request'&&values.id)?'Save changes':'Save record'}</button></form></section></div>}
  </div></main></div>
 }
 function App(){
@@ -408,10 +463,11 @@ function App(){
   await api('/auth/logout',{},'POST');
   setUser(null);
   setRestoreError('');
-  navigate('/login');
+  navigate('/');
  }
  if(checkingSession)return <main className="session-loading" aria-live="polite">Restoring your secure session…</main>;
- if(!user)return <><Login onLogin={signIn} onRegister={register}/>{restoreError&&<div className="session-error" role="alert">{restoreError}</div>}</>;
+ if(!user&&path==='/')return <LandingPage navigate={navigate}/>;
+ if(!user)return <><Login key={path==='/signup'?'signup':'login'} initialRegistering={path==='/signup'} onLogin={signIn} onRegister={register}/>{restoreError&&<div className="session-error" role="alert">{restoreError}</div>}</>;
  return <><WorkspaceApp user={user} onLogout={async()=>{try{await signOut()}catch(error){setRestoreError(error instanceof Error?error.message:'Sign out failed. Please retry.')}}}/>{restoreError&&<div className="session-error" role="alert">{restoreError}</div>}</>;
 }
 createRoot(document.getElementById('root')!).render(<App/>);

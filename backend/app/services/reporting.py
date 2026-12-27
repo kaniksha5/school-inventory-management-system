@@ -113,7 +113,16 @@ def consumption(db, *, start=None, end=None, school_id=None, department_id=None,
                 "quantity": quantity,
             }
             for (month, current_item_id, movement_department_id, kind), quantity
-            in sorted(movement_totals.items(), key=lambda entry: entry[0])
+            in sorted(
+                movement_totals.items(),
+                key=lambda entry: (
+                    entry[0][0],
+                    entry[0][1],
+                    entry[0][2] is not None,
+                    entry[0][2] or 0,
+                    entry[0][3],
+                ),
+            )
         ],
         "consumption_monthly": [
             {"month": month, "quantity": quantity}
@@ -121,6 +130,9 @@ def consumption(db, *, start=None, end=None, school_id=None, department_id=None,
         ],
         "consumption_departments": [
             {"department_id": key, "quantity": quantity}
-            for key, quantity in sorted(consumption_departments.items())
+            for key, quantity in sorted(
+                consumption_departments.items(),
+                key=lambda entry: (entry[0] is not None, entry[0] or 0),
+            )
         ],
     }

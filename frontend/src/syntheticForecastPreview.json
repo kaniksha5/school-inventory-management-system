@@ -1,0 +1,87 @@
+{
+  "label": "Synthetic Classroom Chair example",
+  "forecast": {
+    "history": [
+      {
+        "month": "2025-12",
+        "actual": 14.0,
+        "source": "monthly_consumption"
+      },
+      {
+        "month": "2026-01",
+        "actual": 18.0,
+        "source": "monthly_consumption"
+      },
+      {
+        "month": "2026-02",
+        "actual": 16.0,
+        "source": "monthly_consumption"
+      },
+      {
+        "month": "2026-03",
+        "actual": 22.0,
+        "source": "monthly_consumption"
+      },
+      {
+        "month": "2026-04",
+        "actual": 19.0,
+        "source": "monthly_consumption"
+      },
+      {
+        "month": "2026-05",
+        "actual": 24.0,
+        "source": "monthly_consumption"
+      },
+      {
+        "month": "2026-06",
+        "actual": 20.0,
+        "source": "monthly_consumption"
+      },
+      {
+        "month": "2026-07",
+        "actual": 26.0,
+        "source": "monthly_consumption"
+      },
+      {
+        "month": "2026-08",
+        "actual": 23.0,
+        "source": "monthly_consumption"
+      },
+      {
+        "month": "2026-09",
+        "actual": 28.0,
+        "source": "monthly_consumption"
+      },
+      {
+        "month": "2026-10",
+        "actual": 25.0,
+        "source": "monthly_consumption"
+      },
+      {
+        "month": "2026-11",
+        "actual": 30.0,
+        "source": "monthly_consumption"
+      }
+    ],
+    "history_status": "sufficient",
+    "observed_months": 12,
+    "required_months": 12,
+    "missing_months": [],
+    "monthly_demand": 29.92,
+    "test_predictions": [
+      28.00008736919311,
+      29.272836219709465
+    ],
+    "model_predictions": {
+      "Moving average": [
+        25.666666666666668,
+        25.666666666666668
+      ],
+      "Exponential smoothing": [
+        28.00008736919311,
+        29.272836219709465
+      ]
+    },
+    "peak_month": "2026-11"
+  }
+}

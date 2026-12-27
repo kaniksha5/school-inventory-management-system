@@ -47,6 +47,20 @@ class UserRole(TypeDecorator[str]):
         return self._from_database.get(value, value)
 
 
+class RequestStatus(TypeDecorator[str]):
+    """Keep API status labels compatible with PostgreSQL's uppercase values."""
+    impl = String(20)
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        if value is None:
+            return None
+        return value.upper()
+
+    def process_result_value(self, value, dialect):
+        return value.title() if value is not None else None
+
+
 class School(Base):
     __tablename__ = "schools"
     id: Mapped[int] = mapped_column("school_id", Integer, primary_key=True)
@@ -181,7 +195,7 @@ class Request(Base):
     department_id: Mapped[int] = mapped_column(ForeignKey("departments.department_id"))
     requested_by: Mapped[int] = mapped_column(Integer)
     approved_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    status: Mapped[str] = mapped_column(String(20), default="Pending")
+    status: Mapped[str] = mapped_column(RequestStatus(), default="Pending")
     reason: Mapped[str] = mapped_column(Text)
     created: Mapped[datetime] = mapped_column("requested_at", DateTime, default=now)
     approved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

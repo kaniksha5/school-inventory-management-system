@@ -8,9 +8,25 @@ from ...db import get_db
 from ...models import Department, Item, User
 from ...security import current_user, require_roles
 from ...services.forecasting import forecast_departments, forecast_item
+from ...services.forecasting.synthetic_preview import synthetic_demand_trend
 from ...services.records import require
 
 router = APIRouter()
+
+
+@router.get("/api/analytics/synthetic/{item_id}")
+def synthetic_trend(
+    item_id: int,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    require_roles(user, "Administrator", "HOD")
+    item = require(db, Item, item_id)
+    if user.role == "HOD":
+        department = require(db, Department, user.department_id)
+        if item.school_id != department.school_id:
+            raise HTTPException(404, "Record not found")
+    return synthetic_demand_trend(item.id, item.name)
 
 
 @router.post("/api/analytics")

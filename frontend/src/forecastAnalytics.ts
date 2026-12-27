@@ -68,7 +68,9 @@ export function utilization(f:Forecast,stock:number){
 export type TrendPoint={month:string;actual:number|null|undefined;movingAverage:number|undefined;
  statsmodels:number|undefined;selectedForecast:number|null|undefined};
 
-export function trendPoints(f:Forecast,months:number):TrendPoint[]{
+export type TrendForecast=Pick<Forecast,'history'|'model_predictions'|'test_predictions'|'monthly_demand'|'peak_month'>;
+
+export function trendPoints(f:TrendForecast,months:number):TrendPoint[]{
  const rows:TrendPoint[]=f.history.map((p,i)=>({...p,
   movingAverage:i>=10?f.model_predictions['Moving average']?.[i-10]:undefined,
   statsmodels:i>=10?f.model_predictions['Exponential smoothing']?.[i-10]:undefined,
