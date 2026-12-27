@@ -6,3 +6,9 @@ def predict(series):
     holdout = [float(train.iloc[-3:].mean())] * 2
     next_period = float(series.iloc[-3:].mean())
     return holdout, next_period
+
+
+def predict_future(series, periods=3):
+    """Forecast future months from the full history using the moving-average baseline."""
+    value = float(series.iloc[-3:].mean())
+    return [value] * periods

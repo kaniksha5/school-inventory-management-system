@@ -3,8 +3,8 @@
 import pandas as pd
 
 from ..evaluation import scores
-from .moving_average import predict as moving_average_predict
-from .statsmodels_model import predict as statsmodels_predict
+from .moving_average import predict as moving_average_predict, predict_future as moving_average_future
+from .statsmodels_model import predict as statsmodels_predict, predict_future as statsmodels_future
 
 
 def fit_forecast(series):
@@ -28,3 +28,14 @@ def fit_forecast(series):
 
     best = min(metrics, key=lambda name: metrics[name]["mae"])
     return best, future[best], metrics, predictions, limitation
+
+
+def forecast_future(series, selected_model, periods=3):
+    """Generate future-only monthly predictions, separate from holdout evaluation."""
+    if selected_model == "Moving average":
+        values = moving_average_future(series, periods)
+    elif selected_model == "Exponential smoothing":
+        values = statsmodels_future(series, periods)
+    else:
+        raise ValueError("A selected forecasting model is required")
+    return [max(0.0, float(value)) for value in values]

@@ -12,7 +12,8 @@ from .data import history_status
 
 
 def item_result(db, item, department_id, history, missing_months, latest, end,
-                best, monthly, metrics, predictions, limitation, today=None):
+                best, monthly, metrics, predictions, limitation, today=None,
+                future_predictions=None):
     today = today or date.today()
     sufficient = history_status(history) == "sufficient"
     stock_available = inventory_available(item)
@@ -64,6 +65,23 @@ def item_result(db, item, department_id, history, missing_months, latest, end,
     else:
         underutilisation_reason = None
 
+    holdout = history[10:12]
+    holdout_actual = [
+        point["actual"] for point in holdout
+        if point["actual"] is not None
+    ]
+    holdout_actual_total = (
+        sum(float(value) for value in holdout_actual)
+        if len(holdout_actual) == 2
+        else None
+    )
+    zero_demand = holdout_actual_total == 0 if holdout_actual_total is not None else None
+    low_demand = (
+        0 < holdout_actual_total <= 10
+        if holdout_actual_total is not None
+        else None
+    )
+
     return {
         "item_id": item.id, "department_id": department_id,
         "model": best, "metrics": metrics,
@@ -88,6 +106,10 @@ def item_result(db, item, department_id, history, missing_months, latest, end,
         "missing_months": missing_months,
         "test_predictions": predictions.get(best, []),
         "model_predictions": predictions,
+        "future_predictions": future_predictions or [],
+        "holdout_actual_total": holdout_actual_total,
+        "zero_demand_holdout": zero_demand,
+        "low_demand_holdout": low_demand,
         "limitation": limitation.strip(),
         "explanation": "Lead-time demand plus safety stock less available stock and confirmed incoming deliveries due within lead time.",
     }

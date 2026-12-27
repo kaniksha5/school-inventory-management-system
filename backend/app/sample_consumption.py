@@ -12,6 +12,7 @@ from sqlalchemy import select
 
 from .db import Session
 from .models import Department, Item, MonthlyConsumption, School
+from .sample_safety import require_approved_sample_database
 
 
 def sample_months(today: date) -> list[tuple[date, int]]:
@@ -25,18 +26,23 @@ def sample_months(today: date) -> list[tuple[date, int]]:
     return result
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--school-id", type=int, required=True)
     parser.add_argument("--item-id", type=int, required=True)
     parser.add_argument("--department-id", type=int, required=True)
     parser.add_argument("--apply", action="store_true", help="Insert the previewed sample records")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     today = date.today()
     rows = sample_months(today)
     with Session.begin() as db:
+        if args.apply:
+            require_approved_sample_database(db)
         school = db.get(School, args.school_id)
-        item = db.scalar(select(Item).where(Item.id == args.item_id).with_for_update())
+        item_query = select(Item).where(Item.id == args.item_id)
+        if args.apply:
+            item_query = item_query.with_for_update()
+        item = db.scalar(item_query)
         department = db.get(Department, args.department_id)
         if not school or not item or not department:
             parser.error("School, item or department does not exist.")

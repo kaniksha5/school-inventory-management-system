@@ -18,3 +18,14 @@ def predict(series):
     if not all(isfinite(value) for value in holdout + [next_period]):
         raise ValueError("Non-finite forecast")
     return holdout, next_period
+
+
+def predict_future(series, periods=3):
+    """Fit the existing additive-trend model to all history and forecast future months."""
+    fitted = ExponentialSmoothing(
+        series.to_numpy(), trend="add", initialization_method="estimated"
+    ).fit()
+    values = [max(0.0, float(value)) for value in fitted.forecast(periods)]
+    if not all(isfinite(value) for value in values):
+        raise ValueError("Non-finite forecast")
+    return values

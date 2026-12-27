@@ -83,6 +83,8 @@ def test_default_frontend_origins_include_vite_fallback_port(monkeypatch):
         "http://127.0.0.1:5173",
         "http://localhost:5174",
         "http://127.0.0.1:5174",
+        "http://localhost:5179",
+        "http://127.0.0.1:5179",
     }
 
 

@@ -4,9 +4,11 @@ import pandas as pd
 from sqlalchemy import select
 from .db import Session
 from .models import *
+from .sample_safety import require_approved_sample_database
 
 def seed():
     with Session.begin() as db:
+        require_approved_sample_database(db)
         if db.scalar(select(School.id).limit(1)):
             raise RuntimeError("Seed requires an empty database")
         cats = [Category(name=n) for n in ["Stationery","Science supplies","Sports equipment"]]
@@ -19,6 +21,7 @@ DEMO_SCHOOLS = ["Demo Riverside Academy", "Demo Hillview School", "Demo Maplewoo
                 "Demo Lakeside Academy", "Demo Greenfield School"]
 
 def add_demo_schools(db, cats, suppliers, schools):
+    require_approved_sample_database(db)
     first = pd.Timestamp(date.today().replace(day=1)) - pd.DateOffset(months=12)
     for si,schoolname in schools:
         school = School(name=schoolname,demo=True)
@@ -63,6 +66,7 @@ def add_demo_schools(db, cats, suppliers, schools):
 def expand_demo():
     """Add missing named demo schools without changing existing records."""
     with Session.begin() as db:
+        require_approved_sample_database(db)
         existing = {s.name: s for s in db.scalars(select(School))}
         missing = [(i,n) for i,n in enumerate(DEMO_SCHOOLS) if n not in existing]
         if any(not existing[n].demo for n in DEMO_SCHOOLS if n in existing):

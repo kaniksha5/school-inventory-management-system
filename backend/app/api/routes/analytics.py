@@ -8,6 +8,7 @@ from ...db import get_db
 from ...models import Department, Item, User
 from ...security import current_user, require_roles
 from ...services.forecasting import forecast_departments, forecast_item
+from ...services.forecasting.evaluation import aggregate_forecast_metrics
 from ...services.forecasting.synthetic_preview import synthetic_demand_trend
 from ...services.records import require
 
@@ -50,7 +51,11 @@ def analytics(
     for column, value in ((Item.school_id, school_id), (Item.id, item_id)):
         if value is not None:
             query = query.where(column == value)
-    return [forecast_item(db, item) for item in db.scalars(query)]
+    results = [forecast_item(db, item) for item in db.scalars(query)]
+    aggregate_metrics = aggregate_forecast_metrics(results)
+    for result in results:
+        result["aggregate_metrics"] = aggregate_metrics
+    return results
 
 
 @router.get("/api/analytics/departments")
@@ -66,4 +71,8 @@ def department_forecasts(
         if department_id is not None and department_id != user.department_id:
             raise HTTPException(404, "Record not found")
         department_id = user.department_id
-    return forecast_departments(db, school_id, department_id, item_id)
+    results = forecast_departments(db, school_id, department_id, item_id)
+    aggregate_metrics = aggregate_forecast_metrics(results)
+    for result in results:
+        result["aggregate_metrics"] = aggregate_metrics
+    return results

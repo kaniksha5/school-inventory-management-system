@@ -294,6 +294,14 @@ def test_forecast_from_monthly_ledger(client, monkeypatch):
     assert result["quantity"] >= 0
     assert result["peak_month"] == result["history"][-1]["month"]
     assert isinstance(result["unusual_months"], list)
+    assert "aggregate_metrics" in result
+    assert "Moving average" in result["aggregate_metrics"]
+    assert "Exponential smoothing" in result["aggregate_metrics"]
+    for model, aggregate in result["aggregate_metrics"].items():
+        assert "global_wape" in aggregate
+        assert "mean_per_item_wape" in aggregate
+        assert "zero_demand_items" in aggregate
+        assert "low_demand_items" in aggregate
     with factory.begin() as db:
         db.get(Item,item_id).on_hand = 0
     shortage_response = c.post(f"/api/analytics?item_id={item_id}")
@@ -303,8 +311,15 @@ def test_forecast_from_monthly_ledger(client, monkeypatch):
     assert shortage["shortage_period_days"] is not None
     from app import worker
     monkeypatch.setattr(worker, "Session", factory)
-    forecasts = worker.run_forecasts.run()
-    assert [forecast["item_id"] for forecast in forecasts] == [item_id]
+    task_result = worker.run_forecasts.run()
+    assert [forecast["item_id"] for forecast in task_result["forecasts"]] == [item_id]
+    assert "aggregate_metrics" in task_result
+    assert "item_count" in task_result["aggregate_metrics"]["Moving average"]
+    assert "global_wape" in task_result["aggregate_metrics"]["Moving average"]
+    assert "mean_per_item_wape" in task_result["aggregate_metrics"]["Moving average"]
+    assert "mean_mae" in task_result["aggregate_metrics"]["Moving average"]
+    assert "zero_demand_item_count" in task_result["aggregate_metrics"]["Moving average"]
+    assert "low_demand_item_count" in task_result["aggregate_metrics"]["Moving average"]
 
 def test_directory_edit_and_scoped_consumption(client):
     c, factory = client
